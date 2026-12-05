@@ -305,7 +305,7 @@ function viewBudget() {
   return monthBar() + SECS.map(s => `
   <div class="card" data-sec="${s.k}">
     <h2><span class="dot" style="background:${s.c}"></span>${esc(s.t)}
-      <span class="grip" data-sec="${s.k}" title="Hold and drag to move this section" style="margin-left:auto;font-size:22px;padding:6px 12px">⋮⋮</span></h2>
+</h2>
     <div class="cols"><span></span><span style="text-align:left">${esc(s.hint || 'Sub items')}</span><span>Expected</span><span>Actual</span><span></span></div>
     ${m[s.k].length ? m[s.k].map(it => `
       <div class="item" data-id="${it.id}">
