@@ -54,7 +54,7 @@ button.x{padding:6px 2px}
 .item.dragging{background:#fff7fa;box-shadow:0 6px 18px rgba(214,71,122,.28);border-radius:12px;position:relative;z-index:3;opacity:.95}
 .salform{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .salform .full{grid-column:1/-1}
-.sal{display:grid;grid-template-columns:1fr 1fr 32px 28px;gap:4px;margin-bottom:6px;align-items:center}
+.sal{display:grid;grid-template-columns:1fr 1fr 40px;gap:6px;margin-bottom:6px;align-items:center}
 .sal .go{background:var(--pink);color:#fff;border-radius:10px;padding:8px 0;font-size:20px;line-height:1}
 .mh{display:flex;justify-content:space-between;font-weight:700;margin:12px 0 6px;color:var(--green)}
 .big{font-size:30px;font-weight:800}
@@ -276,7 +276,6 @@ function viewSalary() {
           <input type="date" data-sf="date" value="${esc(s.date)}">
           <input type="text" inputmode="decimal" data-sf="amount" value="${esc(s.amount)}" style="text-align:right">
           <button class="go" data-act="opensal" title="Open the budget for this date">›</button>
-          <button class="x" data-act="delsal">×</button>
         </div>
         ${s.note ? `<div class="note" style="margin:-2px 0 8px 4px">${esc(s.note)}</div>` : ''}
       `).join('')}
