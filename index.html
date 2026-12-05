@@ -50,11 +50,13 @@ button.x{padding:6px 2px}
 .total{display:grid;grid-template-columns:18px 1fr 70px 70px 24px;gap:4px;border-top:2px solid var(--line);padding-top:10px;margin-top:6px;font-weight:700}
 .total span:nth-child(3),.total span:nth-child(4){text-align:right;font-size:14px}
 .grip{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;text-align:center;color:var(--mute);font-size:20px;line-height:1;padding:10px 0;letter-spacing:-2px}
+.card.dragging{box-shadow:0 10px 28px rgba(214,71,122,.4);position:relative;z-index:3}
 .item.dragging{background:#fff7fa;box-shadow:0 6px 18px rgba(214,71,122,.28);border-radius:12px;position:relative;z-index:3;opacity:.95}
 .salform{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .salform .full{grid-column:1/-1}
-.sal{display:grid;grid-template-columns:1fr 1fr 34px;gap:6px;margin-bottom:6px}
-.mh{display:flex;justify-content:space-between;font-weight:700;margin:12px 0 6px;color:var(--pink)}
+.sal{display:grid;grid-template-columns:1fr 1fr 32px 28px;gap:4px;margin-bottom:6px;align-items:center}
+.sal .go{background:var(--pink);color:#fff;border-radius:10px;padding:8px 0;font-size:20px;line-height:1}
+.mh{display:flex;justify-content:space-between;font-weight:700;margin:12px 0 6px;color:var(--green)}
 .big{font-size:30px;font-weight:800}
 .pos{color:var(--green)} .neg{color:var(--red)}
 .kv{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
@@ -70,6 +72,9 @@ nav button span{font-size:20px}
 nav button.on{color:var(--pink)}
 .tools{display:flex;gap:8px;flex-wrap:wrap}
 .note{font-size:12px;color:var(--mute);margin-top:8px}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 74px);z-index:9;background:#2b2230;color:#fff;border-radius:12px;padding:8px 8px 8px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;max-width:616px;margin:0 auto;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.toast button{background:none;color:#ffc2d9;padding:8px 12px}
+.toast.hide{display:none}
 .hide{display:none}
 </style>
 </head>
@@ -79,6 +84,7 @@ nav button.on{color:var(--pink)}
   <p id="sub">Cashflow, assets &amp; liabilities</p>
 </header>
 <main id="app"></main>
+<div id="toast" class="toast hide"></div>
 <nav>
   <button data-tab="salary"><span>💰</span>Cashflow</button>
   <button data-tab="budget"><span>📒</span>Budget</button>
@@ -109,6 +115,7 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d
 let S = load();
 let SECS = S.sections;
 let tab = 'salary';
+let showVersions = false, undoSnap = null, toastTimer = 0;
 let cur = today();
 
 function migrate(r) {
@@ -135,6 +142,57 @@ function load() {
   return {salaries: [], months: {}, sections: JSON.parse(JSON.stringify(DEFAULT_SECS))};
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+/* ---------- automatic backups, undo, restore ---------- */
+const BKEY = KEY + '-snaps';
+function snaps() { try { return JSON.parse(localStorage.getItem(BKEY)) || []; } catch (e) { return []; } }
+function snapshot(why) {
+  try {
+    if (!S.salaries.length && !Object.keys(S.months).length) return;
+    const list = snaps(), data = JSON.stringify(S);
+    if (list.length && list[0].data === data) return;
+    list.unshift({t: Date.now(), why, data});
+    localStorage.setItem(BKEY, JSON.stringify(list.slice(0, 30)));
+  } catch (e) {}
+}
+function normalize(d) {
+  migrate(d);
+  if (!d.sections || !d.sections.length) d.sections = JSON.parse(JSON.stringify(DEFAULT_SECS));
+  return d;
+}
+function hideToast() { clearTimeout(toastTimer); const t = document.getElementById('toast'); if (t) t.classList.add('hide'); }
+function showToast(msg, withUndo) {
+  const t = document.getElementById('toast');
+  t.innerHTML = '<span>' + esc(msg) + '</span>' + (withUndo ? '<button data-act="undo">Undo</button>' : '');
+  t.classList.remove('hide');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.classList.add('hide'); undoSnap = null; }, 8000);
+}
+function beforeDelete(msg) { snapshot('Before delete'); undoSnap = JSON.stringify(S); showToast(msg, true); }
+function useData(d) { S = normalize(d); SECS = S.sections; save(); }
+const when = t => new Date(t).toLocaleString('en-PH', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+function restoreDefaults() {
+  if (!confirm('Bring back Assets, Liabilities and Play Money with her original sub items if they are missing? Nothing she has typed will be removed.')) return;
+  snapshot('Before restoring defaults');
+  const before = JSON.stringify(S);
+  M();
+  DEFAULT_SECS.forEach(ds => {
+    const missing = !S.sections.find(x => x.k === ds.k);
+    if (missing) S.sections.push(JSON.parse(JSON.stringify(ds)));
+    Object.keys(S.months).forEach(dk => {
+      if (!(missing || dk === cur)) return;
+      const mm = S.months[dk];
+      if (!mm[ds.k]) mm[ds.k] = [];
+      (DEFAULTS[ds.k] || []).forEach(n => {
+        if (!mm[ds.k].some(it => String(it.name || '').trim().toLowerCase() === n.toLowerCase()))
+          mm[ds.k].push({id: uid(), name: n, exp: '', act: '', subs: []});
+      });
+    });
+  });
+  SECS = S.sections; save();
+  undoSnap = before; showToast('Default sections restored', true);
+  render();
+}
 
 function blank() {
   const m = {};
@@ -210,12 +268,14 @@ function viewSalary() {
   </div>
   <div class="card">
     <h2>Salary history <span style="margin-left:auto;font-size:14px;color:var(--mute)">Total ${peso(all)}</span></h2>
+    ${keys.length ? '<div class="note" style="margin:-4px 0 4px">Tap › to open the budget for that date.</div>' : ''}
     ${keys.length ? keys.map(k => `
       <div class="mh"><span>${monthLabel(k)}</span><span>${peso(salaryMonth(k))}</span></div>
       ${groups[k].map(s => `
         <div class="sal" data-sid="${s.id}">
           <input type="date" data-sf="date" value="${esc(s.date)}">
           <input type="text" inputmode="decimal" data-sf="amount" value="${esc(s.amount)}" style="text-align:right">
+          <button class="go" data-act="opensal" title="Open the budget for this date">›</button>
           <button class="x" data-act="delsal">×</button>
         </div>
         ${s.note ? `<div class="note" style="margin:-2px 0 8px 4px">${esc(s.note)}</div>` : ''}
@@ -243,9 +303,9 @@ function rowHtml(it, sec, sub, parent) {
 function viewBudget() {
   const m = M();
   return monthBar() + SECS.map(s => `
-  <div class="card">
+  <div class="card" data-sec="${s.k}">
     <h2><span class="dot" style="background:${s.c}"></span>${esc(s.t)}
-      <span style="margin-left:auto"><button class="link" data-act="rensec" data-s="${s.k}">Rename</button><button class="link" data-act="delsec" data-s="${s.k}">Delete</button></span></h2>
+      <span class="grip" data-sec="${s.k}" title="Hold and drag to move this section" style="margin-left:auto;font-size:22px;padding:6px 12px">⋮⋮</span></h2>
     <div class="cols"><span></span><span style="text-align:left">${esc(s.hint || 'Sub items')}</span><span>Expected</span><span>Actual</span><span></span></div>
     ${m[s.k].length ? m[s.k].map(it => `
       <div class="item" data-id="${it.id}">
@@ -308,8 +368,13 @@ function viewBreakdown() {
       <button class="ghost" data-act="export">Export backup</button>
       <button class="ghost" data-act="import">Import backup</button>
     </div>
+    <div class="tools" style="margin-top:8px">
+      <button class="ghost" data-act="versions">${showVersions ? 'Hide previous versions' : 'Restore previous version'}</button>
+      <button class="ghost" data-act="defaults">Restore default sections</button>
+    </div>
+    ${showVersions ? (() => { const l = snaps(); return l.length ? '<div style="margin-top:8px">' + l.map((s, i) => `<div class="kv"><span>${when(s.t)}<br><small>${esc(s.why)}</small></span><button class="ghost" data-act="restore" data-i="${i}">Restore</button></div>`).join('') + '</div>' : '<div class="empty">No previous versions yet.</div>'; })() : ''}
     <input type="file" id="file" accept="application/json" class="hide">
-    <div class="note">Everything is saved on this phone automatically. Export a backup now and then in case the browser data is cleared.</div>
+    <div class="note">Everything is saved on this phone automatically, and the app keeps its last 30 backup copies here. Export a backup file now and then in case the browser data is cleared.</div>
   </div>`;
 }
 
@@ -333,6 +398,7 @@ function refresh() {
 /* ---------- events ---------- */
 document.addEventListener('input', e => {
   const t = e.target;
+  if (undoSnap) { undoSnap = null; hideToast(); }
   if (t.dataset.f) {
     const it = M()[t.dataset.s].find(x => x.id === t.dataset.i);
     if (!it) return;
@@ -355,9 +421,7 @@ document.addEventListener('change', e => {
       try {
         const d = JSON.parse(r.result);
         if (d && d.months && d.salaries && confirm('Replace everything on this phone with the backup?')) {
-          S = migrate(d);
-          if (!S.sections || !S.sections.length) S.sections = JSON.parse(JSON.stringify(DEFAULT_SECS));
-          SECS = S.sections; save(); render();
+          snapshot('Before import'); useData(d); render();
         }
       } catch (err) { alert('That file is not a valid backup.'); }
     };
@@ -407,6 +471,7 @@ document.addEventListener('click', e => {
   else if (a === 'delsec') {
     const s = SECS.find(x => x.k === b.dataset.s);
     if (confirm('Delete "' + s.t + '" and all of its sub items in every month? This cannot be undone.')) {
+      beforeDelete('Section deleted');
       S.sections = S.sections.filter(x => x.k !== s.k);
       Object.values(S.months).forEach(mm => { delete mm[s.k]; });
       SECS = S.sections; save(); render();
@@ -420,17 +485,32 @@ document.addEventListener('click', e => {
     it.subs.push({id: uid(), name: '', exp: '', act: ''});
     save(); render();
   }
-  else if (a === 'del') { if (confirm('Delete this sub item?')) { m[b.dataset.s] = m[b.dataset.s].filter(x => x.id !== b.dataset.i); save(); render(); } }
-  else if (a === 'delsub') { const it = item(); it.subs = it.subs.filter(x => x.id !== b.dataset.sub); save(); render(); }
+  else if (a === 'del') { if (confirm('Delete this sub item?')) { beforeDelete('Sub item deleted'); m[b.dataset.s] = m[b.dataset.s].filter(x => x.id !== b.dataset.i); save(); render(); } }
+  else if (a === 'delsub') { beforeDelete('Sub item deleted'); const it = item(); it.subs = it.subs.filter(x => x.id !== b.dataset.sub); save(); render(); }
   else if (a === 'addsal') {
     const date = document.getElementById('sdate').value, amt = document.getElementById('samt').value;
     if (!date || !num(amt)) { alert('Please enter a date and an amount.'); return; }
     S.salaries.push({id: uid(), date, amount: amt, note: document.getElementById('snote').value.trim()});
     save(); cur = date; render();
   }
-  else if (a === 'delsal') {
-    if (confirm('Delete this salary entry?')) { S.salaries = S.salaries.filter(x => x.id !== b.closest('[data-sid]').dataset.sid); save(); render(); }
+  else if (a === 'opensal') {
+    const s = S.salaries.find(x => x.id === b.closest('[data-sid]').dataset.sid);
+    if (s && s.date) { cur = s.date; tab = 'budget'; render(); window.scrollTo(0, 0); }
   }
+  else if (a === 'delsal') {
+    if (confirm('Delete this salary entry?')) { beforeDelete('Salary deleted'); S.salaries = S.salaries.filter(x => x.id !== b.closest('[data-sid]').dataset.sid); save(); render(); }
+  }
+  else if (a === 'undo') {
+    if (undoSnap) { snapshot('Before undo'); useData(JSON.parse(undoSnap)); undoSnap = null; hideToast(); render(); }
+  }
+  else if (a === 'versions') { showVersions = !showVersions; render(); }
+  else if (a === 'restore') {
+    const s = snaps()[+b.dataset.i];
+    if (s && confirm('Restore the version from ' + when(s.t) + '? Her current data is saved as a backup first.')) {
+      snapshot('Before restore'); useData(JSON.parse(s.data)); showVersions = false; render();
+    }
+  }
+  else if (a === 'defaults') restoreDefaults();
   else if (a === 'export') {
     const blob = new Blob([JSON.stringify(S, null, 2)], {type: 'application/json'});
     const l = document.createElement('a');
@@ -445,8 +525,9 @@ document.addEventListener('pointerdown', e => {
   const g = e.target.closest('.grip');
   if (!g) return;
   e.preventDefault();
-  const item = g.closest('.item'), list = item.parentElement, sec = g.dataset.s;
-  const items = () => [...list.querySelectorAll(':scope > .item')];
+  const isSec = !!g.dataset.sec;
+  const item = g.closest(isSec ? '.card' : '.item'), list = item.parentElement, sec = g.dataset.s;
+  const items = () => [...list.querySelectorAll(isSec ? ':scope > .card[data-sec]' : ':scope > .item')];
   let y = e.clientY, raf = 0;
   item.classList.add('dragging');
   const place = () => {
@@ -468,10 +549,16 @@ document.addEventListener('pointerdown', e => {
     window.removeEventListener('pointerup', up);
     window.removeEventListener('pointercancel', up);
     item.classList.remove('dragging');
-    const arr = M()[sec];
-    const ids = items().map(x => x.dataset.id);
-    const re = ids.map(id => arr.find(x => x.id === id)).filter(Boolean);
-    if (re.length === arr.length) { M()[sec] = re; save(); }
+    if (isSec) {
+      const ids = items().map(x => x.dataset.sec);
+      const re = ids.map(id => S.sections.find(x => x.k === id)).filter(Boolean);
+      if (re.length === S.sections.length) { S.sections = re; SECS = S.sections; save(); }
+    } else {
+      const arr = M()[sec];
+      const ids = items().map(x => x.dataset.id);
+      const re = ids.map(id => arr.find(x => x.id === id)).filter(Boolean);
+      if (re.length === arr.length) { M()[sec] = re; save(); }
+    }
     render();
   };
   window.addEventListener('pointermove', move);
@@ -484,6 +571,8 @@ function focusLast(sec) {
   if (rows.length) rows[rows.length - 1].focus();
 }
 
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') snapshot('Auto backup'); });
+snapshot('Opened app');
 render();
 </script>
 </body>
