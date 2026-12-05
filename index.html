@@ -21,8 +21,8 @@ body{padding-bottom:84px}
 header{background:linear-gradient(135deg,#d6477a,#b83b8f);color:#fff;padding:calc(env(safe-area-inset-top) + 18px) 16px 18px}
 header h1{margin:0;font-size:22px;letter-spacing:.2px}
 header p{margin:2px 0 0;font-size:13px;opacity:.85}
-main{padding:14px;max-width:640px;margin:0 auto}
-.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px rgba(120,40,80,.08)}
+main{padding:14px 10px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border-radius:16px;padding:12px;margin-bottom:14px;box-shadow:0 1px 3px rgba(120,40,80,.08)}
 .card h2{margin:0 0 10px;font-size:17px;display:flex;align-items:center;gap:8px}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
 .monthbar{display:flex;gap:8px;align-items:center;margin-bottom:14px}
@@ -35,18 +35,22 @@ button:active{transform:scale(.97)}
 button.ghost{background:#fff;color:var(--pink);border:1px solid var(--pink2)}
 button.link{background:none;color:var(--pink);padding:6px 4px;font-size:14px}
 button.x{background:none;color:var(--mute);padding:6px 10px;font-size:20px;line-height:1}
-.cols,.row{display:grid;grid-template-columns:1fr 92px 92px 34px;gap:6px;align-items:center}
+.cols,.row{display:grid;grid-template-columns:18px 1fr 70px 70px 24px;gap:4px;align-items:center}
 .cols{font-size:12px;color:var(--mute);margin-bottom:4px;text-align:center}
 .cols span:first-child{text-align:left}
 .item{border-top:1px solid var(--line);padding:8px 0}
 .item:first-of-type{border-top:0}
 .row{margin-bottom:6px}
-.row.sub{padding-left:16px;grid-template-columns:1fr 92px 92px 34px}
+.row.sub{padding-left:16px;grid-template-columns:18px 1fr 70px 70px 24px}
 .row.sub input.nm{font-size:14px}
+.row input.nm,.row input.n{padding:10px 6px;font-size:15px}
+button.x{padding:6px 2px}
 .row input.n{text-align:right}
 .ro{padding:10px;text-align:right;background:#faf5f7;border-radius:10px;color:var(--mute);border:1px solid var(--line);font-size:15px}
-.total{display:grid;grid-template-columns:1fr 92px 92px 34px;gap:6px;border-top:2px solid var(--line);padding-top:10px;margin-top:6px;font-weight:700}
-.total span:nth-child(2),.total span:nth-child(3){text-align:right;font-size:14px}
+.total{display:grid;grid-template-columns:18px 1fr 70px 70px 24px;gap:4px;border-top:2px solid var(--line);padding-top:10px;margin-top:6px;font-weight:700}
+.total span:nth-child(3),.total span:nth-child(4){text-align:right;font-size:14px}
+.grip{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;text-align:center;color:var(--mute);font-size:20px;line-height:1;padding:10px 0;letter-spacing:-2px}
+.item.dragging{background:#fff7fa;box-shadow:0 6px 18px rgba(214,71,122,.28);border-radius:12px;position:relative;z-index:3;opacity:.95}
 .salform{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .salform .full{grid-column:1/-1}
 .sal{display:grid;grid-template-columns:1fr 1fr 34px;gap:6px;margin-bottom:6px}
@@ -227,7 +231,9 @@ function rowHtml(it, sec, sub, parent) {
   const cell = f => hasSubs
     ? `<div class="ro" data-calc="item:${sec}:${it.id}:${f}"></div>`
     : `<input class="n" type="text" inputmode="decimal" data-f="${f}" ${attrs} value="${esc(it[f])}" placeholder="0">`;
+  const grip = sub ? '<span></span>' : `<span class="grip" data-s="${sec}" title="Hold and drag to reorder">⋮⋮</span>`;
   return `<div class="row${sub ? ' sub' : ''}">
+    ${grip}
     <input class="nm" type="text" data-f="name" ${attrs} value="${esc(it.name)}" placeholder="Sub item name">
     ${cell('exp')}${cell('act')}
     <button class="x" data-act="${sub ? 'delsub' : 'del'}" ${attrs}>×</button>
@@ -240,14 +246,14 @@ function viewBudget() {
   <div class="card">
     <h2><span class="dot" style="background:${s.c}"></span>${esc(s.t)}
       <span style="margin-left:auto"><button class="link" data-act="rensec" data-s="${s.k}">Rename</button><button class="link" data-act="delsec" data-s="${s.k}">Delete</button></span></h2>
-    <div class="cols"><span>${esc(s.hint || 'Sub items')}</span><span>Expected</span><span>Actual</span><span></span></div>
+    <div class="cols"><span></span><span style="text-align:left">${esc(s.hint || 'Sub items')}</span><span>Expected</span><span>Actual</span><span></span></div>
     ${m[s.k].length ? m[s.k].map(it => `
-      <div class="item">
+      <div class="item" data-id="${it.id}">
         ${rowHtml(it, s.k, false)}
         ${(it.subs || []).map(sb => rowHtml(sb, s.k, true, it)).join('')}
       </div>`).join('') : '<div class="empty">No sub items yet. Tap + Add sub item.</div>'}
     <button class="ghost" style="width:100%;margin-top:6px" data-act="add" data-s="${s.k}">+ Add sub item</button>
-    <div class="total"><span>Total</span><span data-calc="sec:${s.k}:exp"></span><span data-calc="sec:${s.k}:act"></span><span></span></div>
+    <div class="total"><span></span><span>Total</span><span data-calc="sec:${s.k}:exp"></span><span data-calc="sec:${s.k}:act"></span><span></span></div>
   </div>`).join('') + `
   <button class="ghost" style="width:100%;margin-bottom:14px" data-act="addsec">+ Add new section</button>
   <div class="card">
@@ -432,6 +438,45 @@ document.addEventListener('click', e => {
     document.body.appendChild(l); l.click(); l.remove();
   }
   else if (a === 'import') document.getElementById('file').click();
+});
+
+/* ---------- drag to reorder ---------- */
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest('.grip');
+  if (!g) return;
+  e.preventDefault();
+  const item = g.closest('.item'), list = item.parentElement, sec = g.dataset.s;
+  const items = () => [...list.querySelectorAll(':scope > .item')];
+  let y = e.clientY, raf = 0;
+  item.classList.add('dragging');
+  const place = () => {
+    const sibs = items().filter(x => x !== item);
+    let before = null;
+    for (const s of sibs) { const r = s.getBoundingClientRect(); if (y < r.top + r.height / 2) { before = s; break; } }
+    if (before) { if (item.nextElementSibling !== before) list.insertBefore(item, before); }
+    else if (sibs.length && sibs[sibs.length - 1].nextElementSibling !== item) sibs[sibs.length - 1].after(item);
+  };
+  const tick = () => {
+    if (y < 90) window.scrollBy(0, -10); else if (y > innerHeight - 130) window.scrollBy(0, 10);
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  const move = ev => { y = ev.clientY; place(); };
+  const up = () => {
+    cancelAnimationFrame(raf);
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    item.classList.remove('dragging');
+    const arr = M()[sec];
+    const ids = items().map(x => x.dataset.id);
+    const re = ids.map(id => arr.find(x => x.id === id)).filter(Boolean);
+    if (re.length === arr.length) { M()[sec] = re; save(); }
+    render();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
 });
 
 function focusLast(sec) {
